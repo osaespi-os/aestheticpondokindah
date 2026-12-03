@@ -1,1 +1,0 @@
-import{j as r}from"./vendor-radix-BgQqWFWh.js";import{N as e}from"./vendor-router-BeyK1wRT.js";import{h as o,i as a}from"./index-CMj7gsHa.js";import"./vendor-pdf-CGbsq3C0.js";function p(){const t=o();return t?r.jsx(e,{to:a(t.role),replace:!0}):r.jsx(e,{to:"/login",replace:!0})}export{p as default};
