@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import {
   X,
   ArrowLeft,
@@ -28,9 +28,11 @@ import {
   AlertTriangle,
   Users,
   ChevronRight,
+  ChevronDown,
   Edit3,
   Search,
 } from "lucide-react";
+import { API_BASE } from "@/core/api/apiConfig";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
 import { toast } from "@/shared/ui/toast";
@@ -85,11 +87,30 @@ export default function ReservationDetailModal({
   const [isEditing, setIsEditing] = useState(false);
   const [doctorSearchQuery, setDoctorSearchQuery] = useState("");
 
-  // Live Doctor Schedules from DB
+  // Live Doctor Schedules & Services from DB
   const [dbSchedules, setDbSchedules] = useState<AdminDoctorScheduleItem[]>([]);
   const [schedulesLoading, setSchedulesLoading] = useState(false);
+  const [treatments, setTreatments] = useState<Array<{ id: any; title: string; price_formatted?: string }>>([]);
+  const [treatmentOpen, setTreatmentOpen] = useState(false);
+  const [treatmentSearch, setTreatmentSearch] = useState("");
+  const [doctorOpen, setDoctorOpen] = useState(false);
+  const treatmentRef = useRef<HTMLDivElement>(null);
+  const doctorRef = useRef<HTMLDivElement>(null);
 
-  // Load Schedules from DB
+  useEffect(() => {
+    function handleClickOutside(e: MouseEvent) {
+      if (treatmentRef.current && !treatmentRef.current.contains(e.target as Node)) {
+        setTreatmentOpen(false);
+      }
+      if (doctorRef.current && !doctorRef.current.contains(e.target as Node)) {
+        setDoctorOpen(false);
+      }
+    }
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
+
+  // Load Schedules & Services from DB
   useEffect(() => {
     if (isOpen) {
       setSchedulesLoading(true);
@@ -99,6 +120,14 @@ export default function ReservationDetailModal({
         })
         .catch(() => {})
         .finally(() => setSchedulesLoading(false));
+
+      fetch(`${API_BASE}/services`)
+        .then((res) => (res.ok ? res.json() : []))
+        .then((json) => {
+          const list = Array.isArray(json) ? json : Array.isArray(json?.data) ? json.data : [];
+          setTreatments(list);
+        })
+        .catch(() => {});
     }
   }, [isOpen]);
 
@@ -349,7 +378,7 @@ export default function ReservationDetailModal({
 
   const patientName = reservation.name || (isGuest ? "Pasien Guest" : "Pasien");
   const bookingCode = reservation.code || `RSV-${String(reservation.id).padStart(6, "0")}`;
-  const serviceName = reservation.treatment_interest || "Perawatan Gigi & Mulut";
+  const serviceName = treatmentInterest || reservation.treatment_interest || "Perawatan Gigi & Mulut";
   const rawDateStr = selectedDate || reservation.date || "";
 
   // Format tanggal jadi "23 Nov 2026" & nama hari
@@ -603,115 +632,264 @@ export default function ReservationDetailModal({
 
         {/* Editor Form Card (Muncul saat tombol Edit diklik) */}
         {isEditing && (
-          <div className="bg-[#FAF7F0] rounded-2xl p-4 sm:p-5 border border-[#EADBBD] shadow-xs space-y-4 animate-in fade-in duration-150">
-            <div className="flex items-center justify-between border-b border-[#EADBBD]/80 pb-2.5">
-              <div className="flex items-center gap-2">
-                <Stethoscope className="w-4 h-4 text-[#C9A24A]" />
-                <h4 className="text-sm font-bold text-[#2C2416]">Edit Dokter, Layanan & Jadwal Kunjungan</h4>
-              </div>
+          <div className="bg-white rounded-3xl border border-[#EFE8DC] shadow-sm overflow-hidden animate-in fade-in duration-150">
+            {/* Header */}
+            <div className="px-6 py-4 border-b border-[#F4EFE6] flex items-center justify-between bg-white">
+              <h4 className="text-base font-bold text-[#3D332A] flex items-center gap-2">
+                <Calendar className="w-5 h-5 text-[#8C6B1C]" />
+                Edit Appointment
+              </h4>
               <button
                 type="button"
                 onClick={() => setIsEditing(false)}
-                className="text-xs font-bold text-[#8A7B6B] hover:text-[#2C2416] cursor-pointer"
+                className="w-8 h-8 rounded-full flex items-center justify-center text-[#998A78] hover:text-[#3D332A] hover:bg-[#F7F3EC] transition-colors cursor-pointer"
               >
-                Tutup
+                <X className="w-4 h-4" />
               </button>
             </div>
 
-            {/* Pencarian & Pemilihan Dokter, Layanan, dan Jadwal */}
-            <div className="space-y-3">
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                {/* Cari & Pilih Dokter */}
-                <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-[#2C2416] block">Cari & Pilih Dokter</label>
-                  <div className="relative">
-                    <Search className="w-3.5 h-3.5 text-[#8A7B6B] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                    <Input
+            {/* Form Body */}
+            <div className="p-6 space-y-4">
+              {/* 1. Identitas Pasien */}
+              <div className="space-y-3">
+                <label className="text-xs font-bold text-[#5C4F40] uppercase tracking-wider block">
+                  1. Identitas Pasien
+                </label>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                  <div>
+                    <label className="text-xs font-semibold text-[#665849] mb-1.5 flex items-center gap-1.5">
+                      <User className="w-3.5 h-3.5 text-[#8C6B1C]" />
+                      Nama Pasien
+                    </label>
+                    <input
                       type="text"
-                      placeholder="Ketik nama dokter..."
-                      value={doctorSearchQuery}
-                      onChange={(e) => setDoctorSearchQuery(e.target.value)}
-                      className="h-9 text-xs rounded-xl bg-white border-[#E8DFC8] text-[#2C2416] pl-9 w-full"
+                      readOnly
+                      value={reservation.name || "-"}
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-[#E2D8C7] bg-[#FAF8F5] text-sm text-[#3D332A] opacity-80 cursor-not-allowed"
                     />
                   </div>
-                  <select
-                    value={selectedDoctorId}
-                    onChange={(e) => handleDoctorChange(e.target.value)}
-                    className="w-full bg-white border border-[#E8DFC8] rounded-xl px-3 py-2 text-xs font-semibold text-[#2C2416] focus:outline-hidden focus:ring-2 focus:ring-[#C9A24A]"
-                  >
-                    <option value="">-- Tetapkan Dokter Spesialis --</option>
-                    {filteredDoctors.map((d) => (
-                      <option key={d.id || d.user_id} value={d.id || d.user_id}>
-                        {d.name} {d.specialization ? `(${d.specialization})` : ""}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                {/* Layanan / Tindakan */}
-                <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-[#2C2416] block">Layanan / Tindakan</label>
-                  <div className="relative flex items-center">
-                    <Sparkles className="w-3.5 h-3.5 text-[#8C6B1C] absolute left-3 pointer-events-none" />
-                    <Input
+                  <div>
+                    <label className="text-xs font-semibold text-[#665849] mb-1.5 flex items-center gap-1.5">
+                      <Phone className="w-3.5 h-3.5 text-[#8C6B1C]" />
+                      Nomor WhatsApp/HP
+                    </label>
+                    <input
                       type="text"
-                      value={treatmentInterest}
-                      onChange={(e) => setTreatmentInterest(e.target.value)}
-                      placeholder="Contoh: Kontrol Ortho"
-                      className="h-9 text-xs rounded-xl bg-white border-[#E8DFC8] font-semibold text-[#2C2416] pl-9 w-full"
-                    />
-                  </div>
-                </div>
-
-                {/* Tanggal */}
-                <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-[#2C2416] block">Tanggal Kunjungan</label>
-                  <div className="relative flex items-center">
-                    <Calendar className="w-3.5 h-3.5 text-[#8C6B1C] absolute left-3 pointer-events-none" />
-                    <Input
-                      type="date"
-                      value={normalizeDate(selectedDate)}
-                      onChange={(e) => setSelectedDate(e.target.value)}
-                      className="h-9 text-xs rounded-xl bg-white border-[#E8DFC8] font-bold text-[#2C2416] pl-9 w-full"
-                    />
-                  </div>
-                </div>
-
-                {/* Jam */}
-                <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-[#2C2416] block">Jam / Waktu Praktik</label>
-                  <div className="relative flex items-center">
-                    <Clock className="w-3.5 h-3.5 text-[#8C6B1C] absolute left-3 pointer-events-none" />
-                    <Input
-                      type="text"
-                      value={selectedTimeSlot}
-                      onChange={(e) => setSelectedTimeSlot(e.target.value)}
-                      placeholder="Contoh: 10:00 WIB"
-                      className="h-9 text-xs rounded-xl bg-white border-[#E8DFC8] font-bold text-[#2C2416] pl-9 w-full"
+                      readOnly
+                      value={reservation.phone || "-"}
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-[#E2D8C7] bg-[#FAF8F5] text-sm text-[#3D332A] opacity-80 cursor-not-allowed"
                     />
                   </div>
                 </div>
               </div>
-            </div>
 
-            {/* Simpan & Batal Button */}
-            <div className="flex items-center justify-end gap-2 pt-2">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setIsEditing(false)}
-                className="h-8.5 px-3.5 rounded-xl text-xs font-bold border-[#E8DFC8] text-[#4A3F35] hover:bg-white cursor-pointer"
-              >
-                Batal
-              </Button>
-              <Button
-                type="button"
-                onClick={handleSaveDoctorAndSchedule}
-                disabled={isSubmitting}
-                className="h-8.5 px-4.5 rounded-xl bg-gradient-gold hover:opacity-90 text-white text-xs font-bold shadow-md shadow-brand-gold/20 cursor-pointer flex items-center gap-1.5"
-              >
-                {isSubmitting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : "Simpan Perubahan"}
-              </Button>
+              <div className="h-px bg-[#F4EFE6]" />
+
+              {/* 2. Layanan Tindakan & Dokter */}
+              <div className="space-y-3">
+                <label className="text-xs font-bold text-[#5C4F40] uppercase tracking-wider block">
+                  2. Layanan Tindakan & Dokter
+                </label>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                  {/* Dropdown Layanan with Search */}
+                  <div className="relative" ref={treatmentRef}>
+                    <label className="text-xs font-semibold text-[#665849] mb-1.5 flex items-center gap-1.5">
+                      <Sparkles className="w-3.5 h-3.5 text-[#8C6B1C]" />
+                      Pilih Layanan Tindakan <span className="text-red-500">*</span>
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => setTreatmentOpen(!treatmentOpen)}
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-[#E2D8C7] bg-[#FAF8F5] hover:bg-white text-left text-sm flex items-center justify-between text-[#3D332A] focus:outline-hidden focus:border-[#8C6B1C] focus:ring-2 focus:ring-[#8C6B1C]/15 transition-all cursor-pointer"
+                    >
+                      <span className={treatmentInterest ? "font-medium text-[#3D332A] truncate" : "text-[#A89D8F] truncate"}>
+                        {treatmentInterest || "Cari & pilih layanan..."}
+                      </span>
+                      <ChevronDown className="w-4 h-4 text-[#8A7C6D] shrink-0" />
+                    </button>
+
+                    {treatmentOpen && (
+                      <div className="absolute left-0 right-0 top-full mt-1.5 bg-white rounded-xl border border-[#E8DFC8] shadow-xl z-30 overflow-hidden animate-in fade-in slide-in-from-top-1 duration-150">
+                        <div className="p-2 border-b border-[#F4EFE6] bg-[#FAF8F5]">
+                          <div className="relative flex items-center">
+                            <Search className="w-3.5 h-3.5 text-[#8C6B1C] absolute left-3 pointer-events-none" />
+                            <input
+                              type="text"
+                              autoFocus
+                              value={treatmentSearch}
+                              onChange={(e) => setTreatmentSearch(e.target.value)}
+                              placeholder="Ketik nama layanan gigi..."
+                              className="w-full h-8 pl-8 pr-3 text-xs rounded-lg border border-[#E8DFC8] bg-white text-[#3D332A] placeholder-[#A89D8F] outline-none focus:border-[#8C6B1C] focus:ring-1 focus:ring-[#8C6B1C]/20 transition-all"
+                            />
+                          </div>
+                        </div>
+                        <div className="max-h-52 overflow-y-auto py-1">
+                          {treatments
+                            .filter((t) =>
+                              (t.title || "").toLowerCase().includes(treatmentSearch.toLowerCase())
+                            )
+                            .map((t) => {
+                              const isSelected = treatmentInterest === t.title;
+                              return (
+                                <button
+                                  key={t.id || t.title}
+                                  type="button"
+                                  onClick={() => {
+                                    setTreatmentInterest(t.title);
+                                    setTreatmentOpen(false);
+                                    setTreatmentSearch("");
+                                  }}
+                                  className={`w-full px-3.5 py-2 text-left text-xs flex items-center justify-between hover:bg-[#FAF7F0] transition-colors cursor-pointer ${
+                                    isSelected ? "bg-[#FAF7F0] font-bold text-[#8C6B1C]" : "text-[#3D332A]"
+                                  }`}
+                                >
+                                  <span className="truncate">{t.title}</span>
+                                  {isSelected && <Check className="w-3.5 h-3.5 text-[#8C6B1C] shrink-0" />}
+                                </button>
+                              );
+                            })}
+                          {treatments.filter((t) =>
+                            (t.title || "").toLowerCase().includes(treatmentSearch.toLowerCase())
+                          ).length === 0 && (
+                            <p className="px-3.5 py-3 text-xs text-[#8A7B6B] text-center">
+                              Layanan tidak ditemukan
+                            </p>
+                          )}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Dropdown Dokter with Search */}
+                  <div className="relative" ref={doctorRef}>
+                    <label className="text-xs font-semibold text-[#665849] mb-1.5 flex items-center gap-1.5">
+                      <Stethoscope className="w-3.5 h-3.5 text-[#8C6B1C]" />
+                      Pilih Dokter (Opsional / Ditentukan)
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => setDoctorOpen(!doctorOpen)}
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-[#E2D8C7] bg-[#FAF8F5] hover:bg-white text-left text-sm flex items-center justify-between text-[#3D332A] focus:outline-hidden focus:border-[#8C6B1C] focus:ring-2 focus:ring-[#8C6B1C]/15 transition-all cursor-pointer"
+                    >
+                      <span className={selectedDoctorId ? "font-medium text-[#3D332A] truncate" : "text-[#A89D8F] truncate"}>
+                        {selectedDoctorObj
+                          ? `${selectedDoctorObj.name}${selectedDoctorObj.specialization ? ` (${selectedDoctorObj.specialization})` : ""}`
+                          : "Pilih dokter pemeriksa (bisa dikosongkan)"}
+                      </span>
+                      <ChevronDown className="w-4 h-4 text-[#8A7C6D] shrink-0" />
+                    </button>
+
+                    {doctorOpen && (
+                      <div className="absolute left-0 right-0 top-full mt-1.5 bg-white rounded-xl border border-[#E8DFC8] shadow-xl z-30 overflow-hidden animate-in fade-in slide-in-from-top-1 duration-150">
+                        <div className="p-2 border-b border-[#F4EFE6] bg-[#FAF8F5]">
+                          <div className="relative flex items-center">
+                            <Search className="w-3.5 h-3.5 text-[#8C6B1C] absolute left-3 pointer-events-none" />
+                            <input
+                              type="text"
+                              autoFocus
+                              value={doctorSearchQuery}
+                              onChange={(e) => setDoctorSearchQuery(e.target.value)}
+                              placeholder="Ketik nama dokter..."
+                              className="w-full h-8 pl-8 pr-3 text-xs rounded-lg border border-[#E8DFC8] bg-white text-[#3D332A] placeholder-[#A89D8F] outline-none focus:border-[#8C6B1C] focus:ring-1 focus:ring-[#8C6B1C]/20 transition-all"
+                            />
+                          </div>
+                        </div>
+                        <div className="max-h-52 overflow-y-auto py-1">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              handleDoctorChange("");
+                              setDoctorOpen(false);
+                              setDoctorSearchQuery("");
+                            }}
+                            className="w-full px-3.5 py-2 text-left text-xs text-[#8A7B6B] hover:bg-[#FAF7F0] transition-colors cursor-pointer"
+                          >
+                            -- Kosongkan / Belum Ditentukan --
+                          </button>
+                          {filteredDoctors.map((d) => {
+                            const docId = String(d.id || d.user_id);
+                            const isSelected = String(selectedDoctorId) === docId;
+                            return (
+                              <button
+                                key={docId}
+                                type="button"
+                                onClick={() => {
+                                  handleDoctorChange(docId);
+                                  setDoctorOpen(false);
+                                  setDoctorSearchQuery("");
+                                }}
+                                className={`w-full px-3.5 py-2 text-left text-xs flex items-center justify-between hover:bg-[#FAF7F0] transition-colors cursor-pointer ${
+                                  isSelected ? "bg-[#FAF7F0] font-bold text-[#8C6B1C]" : "text-[#3D332A]"
+                                }`}
+                              >
+                                <span className="truncate">
+                                  {d.name} {d.specialization ? `(${d.specialization})` : ""}
+                                </span>
+                                {isSelected && <Check className="w-3.5 h-3.5 text-[#8C6B1C] shrink-0" />}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              <div className="h-px bg-[#F4EFE6]" />
+
+              {/* 3. Waktu Janji Temu */}
+              <div className="space-y-3">
+                <label className="text-xs font-bold text-[#5C4F40] uppercase tracking-wider block">
+                  3. Waktu Janji Temu
+                </label>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                  <div>
+                    <label className="text-xs font-semibold text-[#665849] mb-1.5 flex items-center gap-1.5">
+                      <Calendar className="w-3.5 h-3.5 text-[#8C6B1C]" />
+                      Hari & Tanggal <span className="text-red-500">*</span>
+                    </label>
+                    <input
+                      type="date"
+                      value={normalizeDate(selectedDate)}
+                      onChange={(e) => setSelectedDate(e.target.value)}
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-[#E2D8C7] bg-[#FAF8F5] focus:bg-white text-sm text-[#3D332A] focus:outline-hidden focus:border-[#8C6B1C] focus:ring-2 focus:ring-[#8C6B1C]/15 transition-all"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs font-semibold text-[#665849] mb-1.5 flex items-center gap-1.5">
+                      <Clock className="w-3.5 h-3.5 text-[#8C6B1C]" />
+                      Jam Janji Temu <span className="text-red-500">*</span>
+                    </label>
+                    <input
+                      type="time"
+                      value={selectedTimeSlot.replace(/\s*WIB/i, "").trim()}
+                      onChange={(e) => setSelectedTimeSlot(e.target.value)}
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-[#E2D8C7] bg-[#FAF8F5] focus:bg-white text-sm text-[#3D332A] focus:outline-hidden focus:border-[#8C6B1C] focus:ring-2 focus:ring-[#8C6B1C]/15 transition-all"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* Footer Buttons */}
+              <div className="flex items-center justify-end gap-3 pt-4 border-t border-[#F4EFE6]">
+                <button
+                  type="button"
+                  onClick={() => setIsEditing(false)}
+                  className="px-5 py-2.5 rounded-xl border border-[#E2D8C7] bg-white hover:bg-[#FAF8F5] text-sm font-semibold text-[#5C4F40] transition-colors cursor-pointer"
+                >
+                  Batal
+                </button>
+                <button
+                  type="button"
+                  onClick={handleSaveDoctorAndSchedule}
+                  disabled={isSubmitting}
+                  className="px-5 py-2.5 rounded-xl bg-[#8C6B1C] hover:bg-[#7A5D17] text-white text-sm font-semibold shadow-sm transition-colors cursor-pointer flex items-center gap-2 disabled:opacity-60"
+                >
+                  {isSubmitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
+                  Simpan Perubahan
+                </button>
+              </div>
             </div>
           </div>
         )}

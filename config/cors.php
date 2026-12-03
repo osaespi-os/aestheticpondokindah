@@ -45,6 +45,7 @@ return [
         'X-App-Version',
         'X-Client',
         'X-XSRF-TOKEN',
+        'X-Request-Timestamp',
     ],
 
     'exposed_headers' => ['Content-Disposition'],
