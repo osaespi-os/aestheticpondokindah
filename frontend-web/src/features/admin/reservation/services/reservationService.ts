@@ -58,6 +58,7 @@ export async function updateAdminReservation(
     doctor_schedule_id?: number | string;
     date?: string;
     preferred_time?: string;
+    treatment_interest?: string;
     admin_notes?: string;
   }
 ): Promise<ReservationItem> {

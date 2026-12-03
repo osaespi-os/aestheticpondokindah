@@ -110,6 +110,7 @@ class ReservationAdminController extends Controller
             'doctor_schedule_id' => ['nullable', 'integer', 'exists:doctor_schedules,id'],
             'date' => ['nullable', 'date'],
             'preferred_time' => ['nullable', 'string', 'max:20'],
+            'treatment_interest' => ['nullable', 'string', 'max:255'],
             'admin_notes' => ['nullable', 'string', 'max:1000'],
         ]);
 
@@ -143,6 +144,10 @@ class ReservationAdminController extends Controller
             if (!empty($validated['doctor_id'])) {
                 $reservation->doctor_id = $validated['doctor_id'];
             }
+        }
+
+        if (array_key_exists('treatment_interest', $validated) && $validated['treatment_interest'] !== null) {
+            $reservation->treatment_interest = $validated['treatment_interest'];
         }
 
         if (array_key_exists('admin_notes', $validated)) {

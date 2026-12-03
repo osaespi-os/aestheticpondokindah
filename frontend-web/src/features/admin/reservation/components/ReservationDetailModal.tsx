@@ -75,6 +75,7 @@ export default function ReservationDetailModal({
   const [selectedScheduleId, setSelectedScheduleId] = useState(reservation.doctor_schedule_id || "");
   const [selectedDate, setSelectedDate] = useState(reservation.date || "");
   const [selectedTimeSlot, setSelectedTimeSlot] = useState(reservation.preferred_time || "10:00");
+  const [treatmentInterest, setTreatmentInterest] = useState(reservation.treatment_interest || "");
   const [adminNotes, setAdminNotes] = useState(reservation.admin_notes || "");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isPdfModalOpen, setIsPdfModalOpen] = useState(false);
@@ -108,6 +109,7 @@ export default function ReservationDetailModal({
       setSelectedScheduleId(reservation.doctor_schedule_id || "");
       setSelectedDate(reservation.date || "");
       setSelectedTimeSlot(reservation.preferred_time || "10:00");
+      setTreatmentInterest(reservation.treatment_interest || "");
       setAdminNotes(reservation.admin_notes || "");
     }
   }, [reservation]);
@@ -246,19 +248,6 @@ export default function ReservationDetailModal({
     }
   };
 
-  // 2 - 3 Rekomendasi Jadwal Dokter Aktif (dengan sisa kuota)
-  const topRecommendations = useMemo(() => {
-    const valid = dbSchedules.filter((s) => !s.isFull && (s.slotsLeft === undefined || s.slotsLeft > 0));
-    // Prioritize same date if available
-    const onDate = valid.filter((s) => normalizeDate(s.date) === cleanSelectedDate);
-    if (onDate.length >= 2) {
-      return onDate.slice(0, 3);
-    }
-    // Mix with other upcoming active schedules
-    const other = valid.filter((s) => normalizeDate(s.date) !== cleanSelectedDate);
-    return [...onDate, ...other].slice(0, 3);
-  }, [dbSchedules, cleanSelectedDate]);
-
   // Filter doctors for manual search
   const filteredDoctors = useMemo(() => {
     if (!doctorSearchQuery.trim()) return doctors;
@@ -271,20 +260,7 @@ export default function ReservationDetailModal({
     );
   }, [doctors, doctorSearchQuery]);
 
-  // Apply quick recommendation
-  const handleApplyRecommendation = (rec: AdminDoctorScheduleItem) => {
-    setSelectedDoctorId(String(rec.doctorId || rec.id));
-    setSelectedScheduleId(rec.id);
-    setSelectedDate(rec.date);
-    setSelectedTimeSlot(rec.timeRange);
-    toast({
-      title: "Rekomendasi Dipilih",
-      message: `Dokter ${rec.doctorName || "Spesialis"} (${rec.timeRange} WIB) dipilih.`,
-      variant: "success",
-    });
-  };
-
-  // Save edited doctor & schedule
+  // Save edited doctor, service & schedule
   const handleSaveDoctorAndSchedule = async () => {
     if (!token) return;
     setIsSubmitting(true);
@@ -295,12 +271,13 @@ export default function ReservationDetailModal({
         doctor_schedule_id: matchedDoctorSchedule?.id ? Number(matchedDoctorSchedule.id) : (selectedScheduleId ? Number(selectedScheduleId) : undefined),
         date: selectedDate,
         preferred_time: selectedTimeSlot,
+        treatment_interest: treatmentInterest,
         admin_notes: adminNotes,
       });
 
       toast({
         title: "Perubahan Berhasil Disimpan",
-        message: "Nama dokter dan jadwal kunjungan berhasil diperbarui.",
+        message: "Dokter, layanan, dan jadwal kunjungan berhasil diperbarui.",
         variant: "success",
       });
 
@@ -518,15 +495,6 @@ export default function ReservationDetailModal({
       return;
     }
 
-    if (newStatus === "Dikonfirmasi" && scheduleConflictWarning.hasConflict && scheduleConflictWarning.level === "danger") {
-      toast({
-        title: "Peringatan Jadwal Bentrok",
-        message: "Tidak dapat mengonfirmasi: Dokter tidak memiliki jadwal praktik atau kuota penuh pada tanggal tersebut. Silakan sesuaikan dokter/jadwal terlebih dahulu.",
-        variant: "warning",
-      });
-      return;
-    }
-
     setIsSubmitting(true);
     try {
       await updateAdminReservation(token, reservation.id, {
@@ -535,6 +503,7 @@ export default function ReservationDetailModal({
         doctor_schedule_id: matchedDoctorSchedule?.id ? Number(matchedDoctorSchedule.id) : (selectedScheduleId ? Number(selectedScheduleId) : undefined),
         date: selectedDate,
         preferred_time: selectedTimeSlot,
+        treatment_interest: treatmentInterest,
         admin_notes: adminNotes,
       });
 
@@ -638,7 +607,7 @@ export default function ReservationDetailModal({
             <div className="flex items-center justify-between border-b border-[#EADBBD]/80 pb-2.5">
               <div className="flex items-center gap-2">
                 <Stethoscope className="w-4 h-4 text-[#C9A24A]" />
-                <h4 className="text-sm font-bold text-[#2C2416]">Edit Dokter & Jadwal Kunjungan</h4>
+                <h4 className="text-sm font-bold text-[#2C2416]">Edit Dokter, Layanan & Jadwal Kunjungan</h4>
               </div>
               <button
                 type="button"
@@ -649,56 +618,11 @@ export default function ReservationDetailModal({
               </button>
             </div>
 
-            {/* 1. 2-3 Rekomendasi Dokter & Jadwal Aktif */}
-            {topRecommendations.length > 0 && (
-              <div className="space-y-2">
-                <div className="flex items-center justify-between">
-                  <label className="text-[11px] font-extrabold uppercase tracking-wider text-[#8C6B1C] block">
-                    ⭐ Rekomendasi Jadwal Dokter Aktif (Pilihan Cepat 2–3 Dokter):
-                  </label>
-                  <span className="text-[10px] text-[#8A7B6B]">Klik untuk pilih otomatis</span>
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                  {topRecommendations.map((rec) => {
-                    const isSelected = String(rec.doctorId) === String(selectedDoctorId) && normalizeDate(rec.date) === cleanSelectedDate;
-                    return (
-                      <div
-                        key={rec.id}
-                        onClick={() => handleApplyRecommendation(rec)}
-                        className={`p-3 rounded-xl border transition-all cursor-pointer flex flex-col justify-between text-xs touch-manipulation active:scale-98 ${
-                          isSelected
-                            ? "bg-amber-50 border-[#C9A24A] ring-2 ring-[#C9A24A]/30 shadow-xs"
-                            : "bg-white border-[#E8DFC8] hover:border-[#C9A24A] hover:bg-[#FDFBF7]"
-                        }`}
-                      >
-                        <div>
-                          <p className="font-bold text-[#2C2416] text-xs truncate">{rec.doctorName || "Dokter Spesialis"}</p>
-                          <p className="text-[11px] text-[#8C6B1C] mt-0.5 font-semibold">📅 {rec.date} • ⏰ {rec.timeRange} WIB</p>
-                        </div>
-                        <div className="mt-2 flex items-center justify-between">
-                          <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200">
-                            Sisa {rec.slotsLeft} Slot
-                          </span>
-                          <span className="text-[11px] font-bold text-[#C9A24A]">
-                            {isSelected ? "✓ Terpilih" : "Pilih →"}
-                          </span>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-
-            {/* 2. Pencarian & Pemilihan Dokter/Jadwal Manual */}
-            <div className="pt-2 border-t border-[#EADBBD]/60 space-y-2.5">
-              <label className="text-[11px] font-extrabold uppercase tracking-wider text-[#8C6B1C] block">
-                🔍 Atau Cari Dokter & Atur Jadwal Manual:
-              </label>
-
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            {/* Pencarian & Pemilihan Dokter, Layanan, dan Jadwal */}
+            <div className="space-y-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                 {/* Cari & Pilih Dokter */}
-                <div className="space-y-1 sm:col-span-1">
+                <div className="space-y-1.5">
                   <label className="text-xs font-bold text-[#2C2416] block">Cari & Pilih Dokter</label>
                   <div className="relative">
                     <Search className="w-3.5 h-3.5 text-[#8A7B6B] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -713,7 +637,7 @@ export default function ReservationDetailModal({
                   <select
                     value={selectedDoctorId}
                     onChange={(e) => handleDoctorChange(e.target.value)}
-                    className="w-full mt-1 bg-white border border-[#E8DFC8] rounded-xl px-3 py-2 text-xs font-semibold text-[#2C2416] focus:outline-hidden focus:ring-2 focus:ring-[#C9A24A]"
+                    className="w-full bg-white border border-[#E8DFC8] rounded-xl px-3 py-2 text-xs font-semibold text-[#2C2416] focus:outline-hidden focus:ring-2 focus:ring-[#C9A24A]"
                   >
                     <option value="">-- Tetapkan Dokter Spesialis --</option>
                     {filteredDoctors.map((d) => (
@@ -724,8 +648,23 @@ export default function ReservationDetailModal({
                   </select>
                 </div>
 
+                {/* Layanan / Tindakan */}
+                <div className="space-y-1.5">
+                  <label className="text-xs font-bold text-[#2C2416] block">Layanan / Tindakan</label>
+                  <div className="relative flex items-center">
+                    <Sparkles className="w-3.5 h-3.5 text-[#8C6B1C] absolute left-3 pointer-events-none" />
+                    <Input
+                      type="text"
+                      value={treatmentInterest}
+                      onChange={(e) => setTreatmentInterest(e.target.value)}
+                      placeholder="Contoh: Kontrol Ortho"
+                      className="h-9 text-xs rounded-xl bg-white border-[#E8DFC8] font-semibold text-[#2C2416] pl-9 w-full"
+                    />
+                  </div>
+                </div>
+
                 {/* Tanggal */}
-                <div className="space-y-1">
+                <div className="space-y-1.5">
                   <label className="text-xs font-bold text-[#2C2416] block">Tanggal Kunjungan</label>
                   <div className="relative flex items-center">
                     <Calendar className="w-3.5 h-3.5 text-[#8C6B1C] absolute left-3 pointer-events-none" />
@@ -739,7 +678,7 @@ export default function ReservationDetailModal({
                 </div>
 
                 {/* Jam */}
-                <div className="space-y-1">
+                <div className="space-y-1.5">
                   <label className="text-xs font-bold text-[#2C2416] block">Jam / Waktu Praktik</label>
                   <div className="relative flex items-center">
                     <Clock className="w-3.5 h-3.5 text-[#8C6B1C] absolute left-3 pointer-events-none" />
